@@ -1,6 +1,6 @@
 LyZ
 ---
-LyZ is a plugin for [Zotero](https://www.zotero.org) that connects Zotero's library and BibTeX export with LyX through the LyXServer pipe. The latest release is [LyZ 5.1.0](https://github.com/primuszp/lyz/releases/tag/v5.1.0).
+LyZ is a plugin for [Zotero](https://www.zotero.org) that connects Zotero's library and BibTeX export with LyX through the LyXServer pipe. This source tree builds **LyZ 5.1.1**.
 
 Project documents:
 * [Changelog](CHANGELOG.md)
@@ -9,7 +9,7 @@ Project documents:
 * [Database audit and diagnostic export](DATABASE_RECOVERY.md)
 * [Mapping manager](MAPPING_MANAGER.md)
 * [Zotero 10 runtime test report](ZOTERO10_RUNTIME_TEST.md)
-* [Installed Windows Zotero–LyX lifecycle test](ZOTERO_LYX_RUNTIME_TEST.md)
+* [Installed Zotero–LyX lifecycle test](ZOTERO_LYX_RUNTIME_TEST.md)
 
 Modernized fork
 ---------------
@@ -44,25 +44,23 @@ Features
 
 LyZ is distributed from the [GitHub releases page](https://github.com/primuszp/lyz/releases), not Mozilla Add-ons. Once a current release is installed, Zotero uses this fork's update manifest for subsequent updates.
 
-What is new in 5.1.0
+What is new in 5.1.1
 --------------------
-* **Safer citation-key updates:** update every associated document together, create unique verified backups, commit mappings after file verification, and restore recognized changes after a failure. A persistent journal supports recovery after Zotero terminates during an update.
-* **Mapping manager:** search documents, bibliographies and citation keys; inspect missing files/items, interrupted updates and archived records; preview relinking or removal before applying it. Removing a mapping does not delete the physical file.
-* **Database checks and diagnostics:** versioned schema, startup integrity checks, preserved migration records and JSON diagnostic export. Unsafe databases block data changes while inspection and diagnostics remain available.
-* **Connection settings:** inline Test connection and Use default actions, the resolved pipe path, active document and actionable connection states. Citation-key settings include a live example and pattern warnings.
-* **Updated graphics:** theme-aware Zotero-style toolbar, menu and preferences icons, with localized English, German and Hungarian UI.
-* **Responsive communication and search:** native LyX I/O runs in a worker with deadlines and structured errors; large mapping lists use bounded file checks, cached search text and periodic UI yields.
-* **Citation fixes:** restored cursor-position queries, insertion of the committed key after updates, and complete bibliography replacement/recreation that preserves keys already used by documents.
+* LyZ asks before replacing an existing bibliography even when it adds the `.bib` extension for you.
+* Shared bibliographies retain existing entries. LyZ checks for conflicting citation keys and stops if the document or bibliography changes during export.
+* A failed or interrupted citation write can now be recovered even when creating a bibliography for the first time. LyZ checks insertion results and avoids sending a citation twice after an uncertain reply.
+
+See the [changelog](CHANGELOG.md) for all changes and [citation recovery](KEY_UPDATE_TESTING.md#citation-insertion) for the behavior after a failed insertion.
 
 Validation and limits
---------------------
-The release passes **169 automated regression tests**. Installed Windows validation with **Zotero 10.0.1 / 10.0.3 and LyX 2.5.3** passes **39 lifecycle checks**, including real citation export/insertion, changed-key updates, rollback, actual process termination/restart recovery, missing-bibliography recreation and mapped-file replacement. The merged preferences pane also passed 20 checks in each of light and dark mode; the mapping manager passed 14 native checks during development. See the runtime reports linked above for exact evidence and boundaries.
+---------------------
+LyZ targets **Zotero 7–10**. Version 5.1.1 passed **192 automated regression tests** and **96 installed checks** on macOS with Zotero 10.0.9 and LyX 2.5.3. The [runtime report](ZOTERO_LYX_RUNTIME_TEST.md) also records earlier Windows checks for 5.1.0.
 
-Compatibility metadata targets **Zotero 7–10**. Native macOS/Linux transport and broader version coverage remain unverified for this release. Multiple LyX windows and actual parent/child include relationships, interactive file pickers/recovery dialogs and native database-corruption scenarios still need validation. Keep independent copies of writing projects when adopting the new update/recovery workflow. Archived mappings can be inspected/exported; automatic archive restoration/import is not included.
+Windows, Linux and other supported versions still need validation for 5.1.1. The automated checks use two documents that share a bibliography. Multiple windows, actual parent/child includes, interactive dialogs and native database corruption remain untested. Keep independent backups of writing projects.
 
 Installation and Settings
 -------------------------
-1. Download `lyz.xpi` from the [latest GitHub release](https://github.com/primuszp/lyz/releases/latest).
+1. Run `make` in this checkout to build `build/lyz.xpi` or download `lyz.xpi` from the [latest GitHub release](https://github.com/primuszp/lyz/releases/latest).
 2. In Zotero, open **Tools > Plugins**, choose **Tools for all plugins > Install Plugin From File**, and select `lyz.xpi`.
 3. In LyX, open **LyX/Tools > Preferences > Paths** and set **LyXServer pipe**. Use the same base path in **Zotero > LyZ > Settings**, then choose **Test connection**: with LyX running, the pane should show the active document. Otherwise it says whether the pipe is missing, LyX did not answer, or no document is open.
 
@@ -91,6 +89,10 @@ You can also download it either with a different browser or with a command-line 
 
 Adding and inserting citations
 ------------------------------
+LyZ checks the final `.bib` name before replacing a file. It keeps a unique verified backup whenever it rewrites an existing bibliography. When sharing a file, keep its first line and entry order intact. If the stored keys disagree with the file, check the file and its mappings before updating.
+
+LyZ checks the active document again before inserting and waits for LyX to acknowledge the command. If the command times out, check the document before retrying. Your bibliography may already contain the new entry.
+
 1. Open the LyX document you want to add a citation to and put the cursor at the point in the text at which you want the citation added.
 
 2. From Zotero, select a citation and either from the LyZ menu or from the context menu (right click on the citation) do “Cite in LyX”.
@@ -118,14 +120,14 @@ Menu command “Update BibTex” will update BibTeX database of the active LyX d
 
 When a single BibTeX database is shared among several authors, e.g. using version control system such as SVN and CVS, LyZ database is updated from local working copy of BibTeX database.
 
-The active document determines which BibTeX database is updated. In the 5.1.0 workflow, changed keys require confirmation to save, close, rewrite and reopen every associated LyX document. Canceling this confirmation aborts the entire update. The bibliography and modified documents receive unique, verified backups named `<file>.lyz-<uuid>.lyz~`. Mappings are committed only after all required file writes succeed; caught failures restore attempted changes and report any incomplete recovery. An isolated installed Windows lifecycle passes 31 checks with Zotero 10.0.1 and LyX 2.5.3; other platforms/windows remain pending. See [ZOTERO_LYX_RUNTIME_TEST.md](ZOTERO_LYX_RUNTIME_TEST.md) and [KEY_UPDATE_TESTING.md](KEY_UPDATE_TESTING.md).
+The active document determines which bibliography is updated. If a key changes, LyZ asks to save, close, rewrite and reopen every associated LyX document. Canceling stops the update. LyZ verifies unique backups named `<file>.lyz-<uuid>.lyz~` and commits the mappings only after verifying all file writes.
 
 Synchronization between LyX/BibTeX/LyZ
 --------------------------------------
 
-When a Zotero reference changes, the BibTeX database and associated LyX documents can be updated together. This is useful for readable keys such as ‘author year title’, where changing a title or author can change the key. The development workflow preserves existing citations if the required document rewrite is canceled or a Zotero item cannot be resolved. Backups capture the saved document contents, including previously unsaved edits. A successful update reopens all associated documents and selects the originally active document last.
+When a Zotero reference changes, the BibTeX database and associated LyX documents can be updated together. This is useful for readable keys such as ‘author year title’, where changing a title or author can change the key. LyZ preserves existing citations if the required document rewrite is canceled or a Zotero item cannot be resolved. Backups capture the saved document contents, including previously unsaved edits. A successful update reopens all associated documents and selects the originally active document last.
 
-If Zotero stops during an update, a persistent recovery record lets the next startup distinguish a completed commit from an unfinished update. Recovery checks file fingerprints, backups and mappings before writing. Close every affected LyX document before confirming restoration. Canceling recovery, encountering external file edits or finding damaged backups blocks further LyZ data changes while retaining the recovery record; Settings and LyX Command remain available. Keep version-controlled or otherwise backed-up projects. Installed-runtime recovery and hardware power-loss behavior still need validation.
+If Zotero stops during an update, a persistent recovery record lets the next startup distinguish a completed commit from an unfinished update. Recovery checks file fingerprints, backups and mappings before writing. Close every affected LyX document before confirming restoration. Canceling recovery, encountering external file edits or finding damaged backups blocks further LyZ data changes while retaining the recovery record; Settings and LyX Command remain available. Keep version-controlled or otherwise backed-up projects. Hardware power-loss behavior remains unverified.
 
 Notes on usage
 --------------
@@ -137,7 +139,7 @@ Notes on usage
 
 * When working with master/child documents in LyX, you will have to specify the BibTeX database for each child document. This will be the same file as specified for the master document. Unfortunately LyZ has no way of knowing the relationship between documents, so it has to be done manually.
 
-* Old writing projects can be deleted from LyZ menu. When the record of BibTeX database is deleted, all associated LyX document records are also deleted. When LyX document is deleted, associated BibTeX database will remain untouched as it may be used by another document. The actual file won’t be deleted.
+* Open **LyZ > Manage mappings…** to preview and remove an association. Removing a bibliography mapping also removes its document associations. LyZ archives the original rows and leaves the physical files intact. You can inspect and export archived records. Automatic restoration is unavailable.
 
 * BibTeX databases are written as UTF-8. By default, supported non-ASCII characters are converted to LaTeX escapes. When your references contain symbols requiring additional LaTeX support, such as the degree symbol, add the appropriate package (for example `\usepackage{textcomp}`) to the document preamble.
 

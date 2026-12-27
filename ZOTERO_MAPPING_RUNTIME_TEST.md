@@ -1,6 +1,10 @@
 # Mapping manager: installed Zotero smoke test
 
-Verified on **2026-09-27**, Windows, Zotero **10.0.1**, Gecko **140.14.0**, Hungarian locale. This checks the current unreleased source, not a released 5.1.0 package.
+LyZ 5.1.1 passed all 14 mapping checks on macOS with Zotero 10.0.9 on 2026-12-27. See the [runtime report](ZOTERO_LYX_RUNTIME_TEST.md) and [macOS instructions](CONTRIBUTING.md#local-development).
+
+## Windows development run for 5.1.0
+
+Verified on **2026-09-27**, Windows, Zotero **10.0.1**, Gecko **140.14.0**, Hungarian locale.
 
 ## Reproduce
 
@@ -30,7 +34,7 @@ The default runs headless; `--windowed` uses native windows hidden at Windows pr
 - unchanged LyX/BibTeX bytes;
 - close and reopen.
 
-The latest successful run produced `result.json` in `lyz-zotero-smoke-r47is8mq`, rechecking all 14 cases after the Windows filesystem path fix. All **126 Node regression tests** also passed.
+The Windows run produced `result.json` in `lyz-zotero-smoke-r47is8mq`, rechecking all 14 cases after the Windows filesystem path fix. All **126 Node regression tests** also passed.
 
 ## Defect found and fixed
 
@@ -40,4 +44,4 @@ Resource registration follows the [Zotero developer documentation](https://www.z
 
 ## Remaining release checks
 
-This is an automated application integration test, not a pixel review or a manual interaction test. Relinking supplies a fixture file choice instead of showing the interactive file picker. Keyboard navigation, picker cancellation, long-path layout, light/dark visual review, other supported Zotero versions and macOS/Linux remain pending. This mapping test does not exercise LyX or citation-key rewrites; the separate installed Windows lifecycle now passes 31 checks. See [ZOTERO_LYX_RUNTIME_TEST.md](ZOTERO_LYX_RUNTIME_TEST.md) and [KEY_UPDATE_TESTING.md](KEY_UPDATE_TESTING.md).
+The runner supplies a fixture file for relinking. Manual picker interaction, keyboard navigation, long-path layout, visual review, other supported Zotero versions and Linux remain pending. The [separate lifecycle test](ZOTERO_LYX_RUNTIME_TEST.md) covers LyX and citation-key rewrites.

@@ -53,13 +53,24 @@ Install `build/lyz.xpi` through **Zotero > Tools > Plugins > Tools for all plugi
 
 The isolated key-update fixtures and the pending installed-runtime checklist are documented in [KEY_UPDATE_TESTING.md](KEY_UPDATE_TESTING.md).
 
+For the installed macOS lifecycle with LyX 2.5, run
+
+```sh
+python3 tests/run-zotero-smoke.py \
+  --zotero /Applications/Zotero.app/Contents/MacOS/zotero \
+  --lyx /Applications/LyX.app/Contents/MacOS/lyx \
+  --lyx-userdir-template "$HOME/Library/Application Support/LyX-2.5"
+```
+
+The macOS runner gives LyX a temporary home and uses Qt offscreen by default. Append `--preferences` or `--preferences --dark` for the two settings checks. Pass only `--zotero` and its path for the mapping manager.
+
 For the installed Windows lifecycle, run:
 
 ```powershell
 python tests/run-zotero-smoke.py --zotero 'C:\Program Files\Zotero\zotero.exe' --lyx 'C:\Program Files\LyX 2.5\bin\LyX.exe' --lyx-userdir-template "$env:APPDATA\LyX2.5"
 ```
 
-The optional template copies only generated LyX catalogs and `lyxrc.defaults`; sessions, preferences and documents are excluded. The runner creates an isolated profile/library, LyX user directory, documents and named pipe; it never uses the normal Zotero profile or LyX session. It intentionally terminates its own Zotero process during an update and restarts it for production recovery. Results and logs remain in the printed temporary directory. Only launched processes are stopped on exit, including timeout/error cleanup. Without `--lyx`, the runner checks the installed Zotero mapping manager instead. See [ZOTERO_LYX_RUNTIME_TEST.md](ZOTERO_LYX_RUNTIME_TEST.md) for coverage and limits. Test hooks are added only to the generated temporary XPI.
+The optional template copies only generated LyX catalogs and `lyxrc.defaults`; sessions, preferences and documents are excluded. The runner creates an isolated profile/library, LyX user directory, documents and a private Windows named pipe or macOS FIFO pair; it never uses the normal Zotero profile or LyX session. It intentionally terminates its own Zotero process during an update and restarts it for production recovery. Results and logs remain in the printed temporary directory. Only launched processes are stopped on exit, including timeout/error cleanup. Without `--lyx`, the runner checks the installed Zotero mapping manager instead. See [ZOTERO_LYX_RUNTIME_TEST.md](ZOTERO_LYX_RUNTIME_TEST.md) for coverage and limits. Test hooks are added only to the generated temporary XPI.
 
 Schema migration and diagnostic-export behavior are documented in [DATABASE_RECOVERY.md](DATABASE_RECOVERY.md). Include rollback, retained mappings and startup blocking in database-change regression coverage.
 
