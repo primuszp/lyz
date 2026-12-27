@@ -17,6 +17,8 @@ The runner adds hooks to a temporary XPI to supply dialog choices and inject fai
 
 Separately, all **192 Node tests** and syntax checks passed. The production XPI contained **40 files** matching the add-on source, with valid ZIP, version metadata and XML and no test hooks.
 
+Local 5.1.1 package from merge `e00293d` (104,617 bytes). SHA-256 `3f0deb02641eb236d549931a265ba19d95a9048df771f28a6f6f9094ad270ffb`. Rebuilding with different file timestamps can change the archive checksum.
+
 ## Historical Windows validation for 5.1.0
 
 Verified on **2026-09-27**, Windows, Zotero **10.0.1**, Gecko **140.14.0**, LyX **2.5.3**, Hungarian locale. This tested unreleased 5.1.0 development source while extension metadata was still 5.0.71.
@@ -110,7 +112,7 @@ The final `5.1.0` source passes **169 Node regression tests** and add-on syntax 
 
 The release XPI has **40 production files**, matching source bytes, valid ZIP/metadata/XHTML/RDF/SVG and no test hook. SHA-256: `ac2bf955bea4e9fb33bb06454fa8dfce811926a51580bb4807819612289ba268`. The package version is 5.1.0 in both JSON and RDF install metadata; the shipped target is Zotero 7–10. Historical legacy application update entries retain their earlier versions. The remaining platform/UI cases below are disclosed as known release limitations.
 
-## Remaining release checks (current)
+## Remaining checks at the time of 5.1.0
 
 These are automated application integration checks. Confirmation answers are injected; actual dialog interaction, file pickers, keyboard navigation and visual layout remain unverified. The two associated documents share a bibliography but do not contain a LyX parent/child include relationship. Multiple LyX windows/views, other supported Zotero/LyX versions, macOS/Linux, native read-only/missing-document failures, native corruption/migration cases and power-loss durability require further checks.
 
