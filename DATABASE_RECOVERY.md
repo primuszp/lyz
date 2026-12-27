@@ -1,6 +1,6 @@
 # LyZ database audit and diagnostics
 
-This describes the unreleased 5.1.0 development code. Installed Windows lifecycle checks pass; broader runtime validation is still required before release.
+LyZ 5.1.1 keeps SQLite schema version 1. It reads the original recovery journals and adds a [journal format for first-time bibliography creation](KEY_UPDATE_TESTING.md#citation-insertion).
 
 ## Startup checks
 
@@ -46,6 +46,6 @@ File relinking and mapping removal are supported by the manager. Restoration/imp
 
 `tests/database-audit.test.js` uses real SQLite and Zotero-style storage-row proxies. It covers version adoption, retained duplicate rows, rollback of failed migrations, read-only connections, unknown versions, invalid mappings, integrity failures, invalid indexes/triggers, pending journals, startup blocking, partial diagnostic reads, a real non-SQLite file, Unicode JSON export, safe export destinations, picker cancellation/replacement, all menu routes and English/German/Hungarian message variables.
 
-Together with the existing file-update, recovery, manager and transport suites, the local gate on 2026-09-27 passed **126 tests** on Windows with Node.js 26. JavaScript syntax and XPI archive/source-content checks also passed. SQLite-integrity failure messages are injected in focused tests; the non-SQLite-file case exercises a real driver failure. The installed Windows lifecycle verifies fresh native schema initialization, mapping commits, rollback and prepared-journal recovery after actual Zotero process termination; see [ZOTERO_LYX_RUNTIME_TEST.md](ZOTERO_LYX_RUNTIME_TEST.md).
+Focused tests inject integrity errors. A non-SQLite file exercises a real driver failure. The [installed lifecycle](ZOTERO_LYX_RUNTIME_TEST.md) verifies native schema initialization, mapping commits, rollback and prepared-journal recovery after Zotero process termination on macOS (5.1.1) and Windows (5.1.0).
 
 The implementation uses the documented [SQLite integrity check and application version pragmas](https://www.sqlite.org/pragma.html), Zotero's [database connection API](https://raw.githubusercontent.com/zotero/zotero/main/chrome/content/zotero/xpcom/db.js) and [file picker API](https://raw.githubusercontent.com/zotero/zotero/main/chrome/content/zotero/modules/filePicker.mjs).

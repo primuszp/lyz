@@ -23,7 +23,7 @@ var LyZLocale = {
      */
     getString(id, args) {
         try {
-            const val = this.l10n.formatValueSync(id, args || null);
+            const val = this.l10n.formatValueSync(id, args || {});
             const unwrapped = this.unwrapValue(val);
             if (unwrapped !== null && unwrapped !== undefined && unwrapped !== id) {
                 return unwrapped;
@@ -32,7 +32,7 @@ var LyZLocale = {
             Services.console.logStringMessage("LyZLocale: formatValueSync failed for '" + id + "': " + e);
         }
         try {
-            const messages = this.l10n.formatMessagesSync([{ id, args: args || null }]);
+            const messages = this.l10n.formatMessagesSync([{ id, args: args || {} }]);
             if (messages && messages[0]) {
                 const value = this.unwrapValue(messages[0].value);
                 if (value !== null && value !== undefined && value !== id) {
@@ -54,7 +54,7 @@ var LyZLocale = {
      */
     getAttribute(id, attribute, args) {
         try {
-            const messages = this.l10n.formatMessagesSync([{ id, args: args || null }]);
+            const messages = this.l10n.formatMessagesSync([{ id, args: args || {} }]);
             if (messages && messages[0] && messages[0].attributes) {
                 const attrs = messages[0].attributes;
                 if (Array.isArray(attrs)) {

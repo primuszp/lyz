@@ -211,7 +211,7 @@ test("future schema versions block writes without modifying mappings or schema",
     await assert.rejects(f.service.deleteBib(f.lyz, "b"), /blocked/);
     await assert.rejects(f.lyz.checkAndCite(), /blocked/);
     await assert.rejects(f.lyz.updateBibtexAll(), /blocked/);
-    assert.throws(() => f.lyz.writeBib("b", "content", []), /blocked/);
+    await assert.rejects(f.lyz.writeBib("b", null, {}), /blocked/);
     assert.deepEqual(snapshot(f.db), before);
 });
 

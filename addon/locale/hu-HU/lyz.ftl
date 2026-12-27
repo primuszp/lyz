@@ -447,3 +447,8 @@ lyz-server-command-failed = Sikertelen: { $command }
 lyz-server-error-general =
     SZERVERHIBA:
     { $error }
+
+lyz-msg-overwrite-bib = Már létezik a következő bibliográfia: { $bib }. Felülírja a biztonsági mentés után?
+lyz-msg-document-changed = Már nem ez a dokumentum aktív: { $doc }. A LyZ megszakította az idézet beszúrását.
+lyz-msg-bib-mismatch = A bibliográfia eltér a tárolt hozzárendelésektől. Ellenőrizze a fájlt a frissítés előtt: { $bib }
+lyz-msg-duplicate-key = Hiányzó, érvénytelen vagy ismétlődő BibTeX-kulcs. Ellenőrizze a tételt és az exportbeállításokat: { $zid }

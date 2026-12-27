@@ -447,3 +447,8 @@ lyz-server-command-failed = Fehler beim Ausführen von: { $command }
 lyz-server-error-general =
     SERVERFEHLER:
     { $error }
+
+lyz-msg-overwrite-bib = Die Bibliografie { $bib } ist bereits vorhanden. Nach der Sicherung überschreiben?
+lyz-msg-document-changed = Das Dokument { $doc } ist nicht mehr aktiv. LyZ hat das Einfügen des Zitats abgebrochen.
+lyz-msg-bib-mismatch = Die Bibliografie weicht von den gespeicherten Zuordnungen ab. Prüfen Sie die Datei vor der Aktualisierung: { $bib }
+lyz-msg-duplicate-key = Fehlender, ungültiger oder doppelter BibTeX-Schlüssel. Prüfen Sie den Eintrag und die Exporteinstellungen: { $zid }

@@ -5,14 +5,13 @@ ABS_BLDDIR := $(abspath $(BLDDIR))
 
 all: xpi
 
-xpi: $(BLDDIR)/lyz.xpi
-
-$(BLDDIR)/lyz.xpi:
-	@mkdir -p $(dir $@)
-	cd addon; zip -FSr $(ABS_BLDDIR)/lyz.xpi * -x \*.swp -x '#*#' -x \*~
+xpi:
+	@mkdir -p "$(ABS_BLDDIR)"
+	cd addon && zip -r - * -x \*.swp -x '#*#' -x \*~ > "$(ABS_BLDDIR)/lyz.xpi.tmp"
+	mv "$(ABS_BLDDIR)/lyz.xpi.tmp" "$(ABS_BLDDIR)/lyz.xpi"
 
 clean:
-	rm -f $(BLDDIR)/lyz.xpi
+	rm -f "$(BLDDIR)/lyz.xpi" "$(BLDDIR)/lyz.xpi.tmp"
 
 test:
 	npm test

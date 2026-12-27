@@ -1,8 +1,27 @@
 # Installed Zotero–LyX lifecycle test
 
-Verified on **2026-09-27**, Windows, Zotero **10.0.1**, Gecko **140.14.0**, LyX **2.5.3**, Hungarian locale. This tested unreleased 5.1.0 development source while extension metadata was still 5.0.71; development builds are now versioned 5.1.0-dev.
+## LyZ 5.1.1 on macOS — 2026-12-27
 
-## Reproduce
+Zotero **10.0.9**, Gecko **140.17.0**, LyX **2.5.3**, Hungarian locale. Follow the [local development instructions](CONTRIBUTING.md#local-development) to repeat the checks with a temporary Zotero profile, library, LyX home and private FIFO pair.
+
+| Installed check | Passed | Coverage |
+| --- | ---: | --- |
+| Citation lifecycle | 42/42 | Real export and insertion, Unicode paths, missing and silent pipes, unsaved edits, backups, cancellation, rollback, forced termination and restart recovery |
+| Mapping manager | 14/14 | Native SQLite operations, relinking, removal, archive and reopening |
+| Preferences, light | 20/20 | Connection feedback, controls and status icons |
+| Preferences, dark | 20/20 | Same checks with the dark theme |
+
+The lifecycle also recreated and replaced a mapped bibliography. Switching LyX documents during export stopped insertion and preserved the original bibliography. Declining replacement after `.bib` was appended preserved the existing file.
+
+The runner adds hooks to a temporary XPI to supply dialog choices and inject failures. LyX runs offscreen. Two documents share a bibliography. Multiple windows, actual parent/child includes, manual picker interaction, visual layout and power loss remain outside this test. Only macOS was exercised for 5.1.1.
+
+Separately, all **192 Node tests** and syntax checks passed. The production XPI contained **40 files** matching the add-on source, with valid ZIP, version metadata and XML and no test hooks.
+
+## Historical Windows validation for 5.1.0
+
+Verified on **2026-09-27**, Windows, Zotero **10.0.1**, Gecko **140.14.0**, LyX **2.5.3**, Hungarian locale. This tested unreleased 5.1.0 development source while extension metadata was still 5.0.71.
+
+## Reproduce on Windows
 
 ```powershell
 python tests/run-zotero-smoke.py --zotero 'C:\Program Files\Zotero\zotero.exe' --lyx 'C:\Program Files\LyX 2.5\bin\LyX.exe' --lyx-userdir-template "$env:APPDATA\LyX2.5" --timeout 90
@@ -65,7 +84,7 @@ The local gate passes **140 tests**, including 3000 additional mapping records, 
 
 Current native evidence: lifecycle `result.json` in `lyz-zotero-smoke-mvcpapnd` reports `passed: true`, 34 checks and `restartedAfterTermination: true`. The mapping-manager result is in `lyz-zotero-smoke-wtgjmqhx`.
 
-The pre-merge transport development XPI contains 39 production files, verified byte-for-byte, with successful ZIP integrity and XHTML/RDF checks and no smoke-test hook. SHA-256: `9afff65e5bb4cf4e3d5f0a53e1452ae1bb971001bc03c7283d591aa0c92b4870`. macOS is explicitly recognized at initialization so its worker selects libSystem and the platform-specific FIFO constants; this routing is covered by regression tests, while native macOS execution remains pending.
+The pre-merge transport development XPI contains 39 production files, verified byte-for-byte, with successful ZIP integrity and XHTML/RDF checks and no smoke-test hook. SHA-256: `9afff65e5bb4cf4e3d5f0a53e1452ae1bb971001bc03c7283d591aa0c92b4870`. macOS is explicitly recognized at initialization so its worker selects libSystem and the platform-specific FIFO constants; this routing is covered by regression tests, while native macOS execution was verified later for 5.1.1.
 
 ## Preferences/transport merge verification — 2026-10-01
 
@@ -95,4 +114,4 @@ The release XPI has **40 production files**, matching source bytes, valid ZIP/me
 
 These are automated application integration checks. Confirmation answers are injected; actual dialog interaction, file pickers, keyboard navigation and visual layout remain unverified. The two associated documents share a bibliography but do not contain a LyX parent/child include relationship. Multiple LyX windows/views, other supported Zotero/LyX versions, macOS/Linux, native read-only/missing-document failures, native corruption/migration cases and power-loss durability require further checks.
 
-The native crash test covers a prepared journal after the first file replacement, not every native interruption boundary. External-edit and damaged-backup recovery cases are covered by Node fixtures and remain in the installed manual checklist. Native timeout/cancellation behavior on macOS/Linux and broader version coverage are the next transport validation steps.
+The native crash test covers a prepared journal after the first file replacement, not every native interruption boundary. External-edit and damaged-backup recovery cases are covered by Node fixtures and remain in the installed manual checklist. The 5.1.1 macOS run above adds native FIFO timeout coverage.

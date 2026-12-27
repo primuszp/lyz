@@ -154,12 +154,12 @@ async function lyzPreferencesSmoke() {
         await snapshot(win, "2-connected");
 
         var input = doc.getElementById("lyz-lyxserver");
-        input.value = "\\\\.\\pipe\\lyz-missing-" + Services.uuid.generateUUID().toString().slice(1, 9);
+        input.value = pipe + "-missing";
         input.dispatchEvent(new win.Event("input"));
         assert(status.getAttribute("data-state") === "idle", "editing the path clears the previous result");
         await click("lyz-test-connection");
         assert(status.getAttribute("data-state") === "missing-pipe" && text("lyz-connection-path").includes(input.value),
-            "missing Windows pipe is reported inline with the tested path");
+            "missing pipe is reported inline with the tested path");
         await snapshot(win, "3-missing-pipe");
 
         var citekey = doc.getElementById("lyz-citekey");

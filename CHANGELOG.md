@@ -2,6 +2,26 @@
 
 All notable changes to this maintained fork are documented here. Release artifacts are available from <https://github.com/primuszp/lyz/releases>.
 
+## 5.1.1 — 2026-12-27
+
+### Citation safety
+
+- Check the final filename after adding `.bib` and ask before replacing an existing file. Create a unique, verified backup and leave pre-existing backup directories untouched.
+- Preserve shared bibliography entries and reconcile their keys with the LyZ header. Reject conflicting keys and malformed exports. Allocate keys for new items after confirmed key changes in mixed selections.
+- Check the active LyX document and bibliography again after export. Stop if the target changes. Check LyX replies for cursor restoration and citation insertion without automatically resending commands.
+- Commit document associations, citation keys and the recovery marker together in SQLite. Extend recovery to first-time bibliography creation while retaining support for earlier journals and schema version 1. See [recovery details](KEY_UPDATE_TESTING.md#citation-insertion).
+
+### Maintenance
+
+- Reuse the key set and next available suffix during batch export to avoid repeated database lookups. Remove unused helpers.
+- Handle equivalent local paths consistently and pass an empty object to Fluent when a message has no arguments.
+- Rebuild the XPI from the current add-on files on every `make` invocation so removed files cannot linger in the archive.
+
+### Verification
+
+- All 192 Node tests and JavaScript syntax checks passed.
+- On macOS with Zotero 10.0.9 and LyX 2.5.3, 42 lifecycle checks, 14 mapping checks and 20 preferences checks per theme passed. See the [runtime report](ZOTERO_LYX_RUNTIME_TEST.md) for coverage and limitations. Windows and Linux were not tested for 5.1.1.
+
 ## 5.1.0 — 2026-10-01
 
 ### Changes

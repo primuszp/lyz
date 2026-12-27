@@ -447,3 +447,8 @@ lyz-server-command-failed = Failed to: { $command }
 lyz-server-error-general =
     SERVER ERROR:
     { $error }
+
+lyz-msg-overwrite-bib = The bibliography { $bib } already exists. Replace it after making a backup?
+lyz-msg-document-changed = The document { $doc } is no longer active. LyZ stopped citation insertion.
+lyz-msg-bib-mismatch = The bibliography differs from the stored mappings. Check the file before updating: { $bib }
+lyz-msg-duplicate-key = Missing, invalid or duplicate BibTeX key. Check the item and export settings: { $zid }

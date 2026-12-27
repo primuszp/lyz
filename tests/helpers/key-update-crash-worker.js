@@ -6,7 +6,11 @@ const fsp = require("node:fs/promises");
 (async () => {
     const [, , directory, checkpoint] = process.argv;
     const f = await fixture({ after() {} }, { directory });
-    if (checkpoint === "prepared") {
+    if (checkpoint === "created") {
+        await fsp.rm(f.bib);
+        f.mappings.replaceKeysForBib = () => process.exit(73);
+        await f.lyz.rebuildBibtexFromDatabase(f.bib);
+    } else if (checkpoint === "prepared") {
         const begin = f.mappings.beginKeyUpdate.bind(f.mappings);
         f.mappings.beginKeyUpdate = async (...args) => {
             await begin(...args);

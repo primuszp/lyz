@@ -4,8 +4,18 @@ var LyZFiles = {
         return Zotero.isWin && typeof path === "string" ? path.replace(/\//g, "\\") : path;
     },
     read(path, options) { return IOUtils.read(this.nativePath(path), options); },
+    async readOptional(path) {
+        try { return await this.read(path); }
+        catch (error) {
+            if (error.name === "NotFoundError") return null;
+            throw error;
+        }
+    },
     stat(path) { return IOUtils.stat(this.nativePath(path)); },
     remove(path, options) { return IOUtils.remove(this.nativePath(path), options); },
+    moveNew(source, target) {
+        return IOUtils.move(this.nativePath(source), this.nativePath(target), { noOverwrite: true });
+    },
     copy(source, target, options) { return IOUtils.copy(this.nativePath(source), this.nativePath(target), options); },
     write(path, bytes, options) {
         if (options?.tmpPath) options = { ...options, tmpPath: this.nativePath(options.tmpPath) };
