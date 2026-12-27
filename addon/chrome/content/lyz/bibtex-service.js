@@ -1,5 +1,5 @@
 var LyZBibTeX = {
-    async exportItems(lyz, items, bib, zids) {
+    async exportItems(lyz, items, bib, zids, reserved = []) {
         var text;
 
         var callback = function(obj, worked) {
@@ -24,7 +24,8 @@ var LyZBibTeX = {
         translation.setDisplayOptions(displayOptions);
 
         var exportedItems = Object.create(null);
-        var newCitekeys = [];
+        var generate = lyz.prefs.getBoolPref("createCiteKey");
+        var pool = generate ? await this.keyPool(lyz, bib, reserved) : null;
         for (var i = 0; i < items.length; i++) {
             var id = Zotero.Items.getLibraryKeyHash(items[i]);
             translation.setItems([items[i]]);
@@ -33,9 +34,9 @@ var LyZBibTeX = {
                 text = this.escapeUnicodeForBibTeX(text);
             }
             var citeTuple;
-            if (lyz.prefs.getBoolPref("createCiteKey") === true) {
-                citeTuple = await this.createCiteKey(lyz, id, text, bib, items[i].key, newCitekeys);
-                newCitekeys.push(citeTuple[0]);
+            if (generate) {
+                citeTuple = await this.createCiteKey(lyz, id, text, bib, items[i].key, pool);
+                pool.used.add(citeTuple[0]);
             } else {
                 var key = this.extractBibTeXKey(text) || this.fallbackCiteKey(id, items[i].key);
                 citeTuple = [key, text];
@@ -131,7 +132,17 @@ var LyZBibTeX = {
         return text.replace(/(@[a-zA-Z]+\s*\{\s*)/, (match, start) => start + citekey + ",");
     },
 
-    async createCiteKey(lyz, id, text, bib, objKey, keyBlacklist) {
+    async keyPool(lyz, bib, reserved) {
+        var used = new Set(reserved);
+        var previous = new Map();
+        for (var row of await LyZDatabase.getKeysForBib(lyz, bib)) {
+            used.add(row.key);
+            previous.set(row.zid, row.key);
+        }
+        return { used, previous, next: new Map() };
+    },
+
+    async createCiteKey(lyz, id, text, bib, objKey, pool) {
         var oldkey = this.extractBibTeXKey(text);
         var dic = Object.create(null);
         dic.zotero = id;
@@ -216,22 +227,23 @@ var LyZBibTeX = {
             citekey = this.fallbackCiteKey(id, objKey);
         }
 
-        var testKey = citekey;
-        var count = 1;
-        while (true) {
-            count = count + 1;
-            if (keyBlacklist.indexOf(testKey) != -1) {
-                testKey = citekey + count;
-                continue;
+        if (!pool?.used) pool = await this.keyPool(lyz, bib, pool);
+        var base = citekey;
+        var suffix = pool.next.get(base) || 1;
+        // A later item can own an earlier suffix skipped by this batch.
+        var previous = pool.previous.get(id);
+        if (previous?.startsWith(base)) {
+            var own = previous === base ? 1 : Number(previous.slice(base.length));
+            if (Number.isSafeInteger(own) && own >= 1 && own < suffix &&
+                    previous === (own === 1 ? base : base + own)) {
+                return [previous, this.replaceBibTeXKey(text, oldkey, previous)];
             }
-            var res = await LyZDatabase.findConflictingKey(lyz, bib, testKey, id);
-            if (res.length > 0) {
-                testKey = citekey + count;
-                continue;
-            }
-            citekey = testKey;
-            break;
         }
+        citekey = suffix === 1 ? base : base + suffix;
+        while (pool.used.has(citekey) && citekey !== previous) {
+            citekey = base + (++suffix);
+        }
+        pool.next.set(base, suffix + 1);
         text = this.replaceBibTeXKey(text, oldkey, citekey);
         return [citekey, text];
     }

@@ -191,10 +191,6 @@ var LyZDatabase = {
         );
     },
 
-    async findConflictingKey(lyz, bib, key, zid) {
-        return lyz.DB.queryAsync("SELECT key,zid FROM keys WHERE bib=? AND key=? AND zid<>?", [bib, key, zid]);
-    },
-
     async getKeysForBib(lyz, bib) {
         return lyz.DB.queryAsync("SELECT zid,key FROM keys WHERE bib=?", [bib]);
     },
@@ -224,7 +220,7 @@ var LyZDatabase = {
         await lyz.DB.queryAsync("DELETE FROM key_updates WHERE id=?", [id]);
     },
 
-    async replaceKeysForBib(lyz, bib, keys, updateID = null) {
+    async replaceKeysForBib(lyz, bib, keys, updateID = null, associate = null) {
         this.assertWritable(lyz);
         await lyz.DB.executeTransaction(async () => {
             if (updateID) {
@@ -233,6 +229,7 @@ var LyZDatabase = {
                 );
                 if (updates.length !== 1) throw new Error("Missing prepared key-update journal");
             }
+            if (associate) await this.setDocumentBib(lyz, associate, bib);
             await this.clearKeysForBib(lyz, bib);
             for (var zid of Object.keys(keys)) {
                 await this.insertKey(lyz, keys[zid], bib, zid);
@@ -246,10 +243,6 @@ var LyZDatabase = {
     async updateKey(lyz, key, zid, bib) {
         this.assertWritable(lyz);
         await lyz.DB.queryAsync("UPDATE keys SET key=? WHERE zid=? AND bib=?", [key, zid, bib]);
-    },
-
-    async findKeyRecord(lyz, zid, bib) {
-        return lyz.DB.queryAsync("SELECT * FROM keys WHERE zid=? AND bib=?", [zid, bib]);
     },
 
     async listBibs(lyz) {

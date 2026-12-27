@@ -62,7 +62,7 @@ async function lyzInstalledLifecycle() {
                 failure = null;
                 try { await command("server-get-filename"); } catch (error) { failure = error; }
                 assert(failure?.code === "timeout" && Date.now() - started < 1500,
-                    "a real connected silent Windows pipe times out within the request bound");
+                    "a real connected silent pipe times out within the request bound");
                 assert(ticked, "Zotero UI event loop remains responsive during native pipe waiting");
             } finally {
                 Services.prefs.setStringPref("extensions.lyz.lyxserver", originalPipe);
@@ -118,12 +118,44 @@ async function lyzInstalledLifecycle() {
             assert(replacementKeys.every(row => insertedText.includes(row.key))
                 && (await LyZDatabase.getDocumentRecord(lyz, master))[0].bib === bib,
                 "native replacement inserts valid keys and restores the document association");
+            var beforeSwitch = await snapshot(lyz);
+            await pane.selectItem(addedItem.id);
+            var exportItems = lyz.exportToBibtex;
+            lyz.exportToBibtex = async function(...args) {
+                var entries = await exportItems.apply(this, args);
+                await command("file-open:" + other);
+                return entries;
+            };
+            var stopped = false;
+            try { await lyz.checkAndCite(); }
+            catch (error) {
+                stopped = error.message === LyZLocale.getString("lyz-msg-document-changed", { doc: master });
+            } finally { lyz.exportToBibtex = exportItems; }
+            assert(stopped && await command("server-get-filename") === other,
+                "switching to an unrelated document during export stops citation insertion");
+            await command("buffer-write:force");
+            assert(!(await read(other)).includes("CommandInset citation")
+                && await fingerprint(bib) === beforeSwitch.files[0],
+                "the unrelated document receives no citation and the original bibliography is unchanged");
+
+            var picker = lyz.getFilePicker;
+            var confirm = lyz.confirm;
+            var overwritePrompt;
+            lyz.getFilePicker = async () => [false, {
+                init() {}, appendFilter() {}, returnOK: 0, async show() { return 0; }, file: bib.slice(0, -4)
+            }];
+            lyz.confirm = message => { overwritePrompt = message; return false; };
+            try {
+                assert(!await lyz.dialog_FilePickerSave(null, "test", "BibTeX", "*.bib")
+                    && overwritePrompt.includes(bib) && await fingerprint(bib) === beforeSwitch.files[0],
+                    "declining replacement after adding the extension preserves the existing file");
+            } finally { lyz.getFilePicker = picker; lyz.confirm = confirm; }
             report.passed = true;
             report.restartedAfterTermination = true;
             return;
         }
         assert(LyZKeyUpdate.normalizePath(active, lyz.os) === LyZKeyUpdate.normalizePath(master, lyz.os),
-            "native Windows LyXServer reaches only the isolated Unicode fixture");
+            "native LyXServer reaches only the isolated Unicode fixture");
         await LyZDatabase.addDocument(lyz, master, bib);
         await LyZDatabase.addDocument(lyz, child, bib);
         await LyZDatabase.addDocument(lyz, other, otherBib);
@@ -195,6 +227,8 @@ async function lyzInstalledLifecycle() {
         assert(!lyzSmokeAlerts.length, "native workflow emits no failure alerts");
         await command("buffer-switch:" + child);
         await command("buffer-close");
+        // On macOS closing the child can leave LyX without an active buffer.
+        if (Zotero.isMac) await command("file-open:" + master);
         assert(await LyZBootstrap.runCommand("updateBibtexAll"), "an associated closed document is opened, rewritten and reopened");
         var closedKey = (await LyZDatabase.getKeysForBib(lyz, bib))[0].key;
         assert((await read(child)).includes('key "' + closedKey + '"'), "the initially closed child receives the committed key");

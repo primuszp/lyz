@@ -3,7 +3,13 @@ var LyZKeyUpdate = {
     busy: false,
 
     equalBytes(left, right) {
+        if (left === null || right === null) return left === right;
         return left.length === right.length && left.every((value, index) => value === right[index]);
+    },
+
+    async currentHash(file) {
+        var bytes = file.originalHash === null ? await LyZFiles.readOptional(file.path) : await LyZFiles.read(file.path);
+        return bytes === null ? null : this.fingerprint(bytes);
     },
 
     fingerprint(bytes) {
@@ -36,19 +42,21 @@ var LyZKeyUpdate = {
         var absolute = path => typeof path === "string" && /^(?:\/|[a-zA-Z]:[\\/]|\\\\)/.test(path);
         var keyMap = keys => keys && !Array.isArray(keys) && typeof keys === "object"
             && Object.values(keys).every(key => typeof key === "string");
-        if (!journal || journal.version !== 1 || journal.id !== row.id || journal.bib !== row.bib
+        if (!journal || ![1, 2].includes(journal.version) || journal.id !== row.id || journal.bib !== row.bib
                 || !/^lyz-[a-zA-Z0-9-]+$/.test(row.id) || !absolute(row.bib)
                 || !["prepared", "committed"].includes(row.state)
                 || !keyMap(journal.oldKeys) || !keyMap(journal.newKeys)
                 || !Array.isArray(journal.files) || !journal.files.length
-                || journal.files[0].path !== row.bib) {
+                || journal.files[0].path !== row.bib
+                || (journal.version === 2 && journal.files.length !== 1)) {
             throw new Error("Unsupported or malformed key-update journal");
         }
         var seen = new Set();
         for (var file of journal.files) {
             if (!file || !absolute(file.path) || file.backup !== file.path + "." + row.id + ".lyz~"
                     || file.tmp !== file.path + "." + row.id + ".tmp"
-                    || !/^[a-f0-9]{64}$/.test(file.originalHash) || !/^[a-f0-9]{64}$/.test(file.nextHash)
+                    || (journal.version === 2 ? file.originalHash !== null : !/^[a-f0-9]{64}$/.test(file.originalHash))
+                    || !/^[a-f0-9]{64}$/.test(file.nextHash)
                     || seen.has(this.normalizePath(file.path, os))) {
                 throw new Error("Invalid file record in key-update journal");
             }
@@ -70,12 +78,12 @@ var LyZKeyUpdate = {
             // Preflight the entire set before asking or restoring any file.
             for (var file of journal.files) {
                 path = file.path;
-                var current = this.fingerprint(await LyZFiles.read(path));
+                var current = await this.currentHash(file);
                 if (row.state === "committed") {
                     if (current !== file.nextHash) throw new Error("Committed file changed or is incomplete");
                 } else if (current !== file.originalHash) {
                     if (current !== file.nextHash) throw new Error("File contains an external or unrecognized edit");
-                    if (this.fingerprint(await LyZFiles.read(file.backup)) !== file.originalHash) {
+                    if (file.originalHash !== null && this.fingerprint(await LyZFiles.read(file.backup)) !== file.originalHash) {
                         throw new Error("Recovery backup verification failed");
                     }
                     changed.push(file);
@@ -89,22 +97,27 @@ var LyZKeyUpdate = {
                 for (var file of journal.files) {
                     path = file.path;
                     var expected = changed.includes(file) ? file.nextHash : file.originalHash;
-                    if (this.fingerprint(await LyZFiles.read(path)) !== expected) {
+                    if (await this.currentHash(file) !== expected) {
                         throw new Error("File changed while waiting for recovery confirmation");
                     }
                 }
                 for (var file of changed.slice().reverse()) {
                     path = file.path;
+                    if (file.originalHash === null) {
+                        // Undo creation by retaining the recognized new file as a unique backup.
+                        await this.undoCreation(file, file.nextHash);
+                        continue;
+                    }
                     var backup = await LyZFiles.read(file.backup);
                     if (this.fingerprint(backup) !== file.originalHash) {
                         throw new Error("Recovery backup changed before restore");
                     }
                     // Never overwrite an intervening edit, even during recovery.
-                    if (this.fingerprint(await LyZFiles.read(path)) !== file.nextHash) {
+                    if (await this.currentHash(file) !== file.nextHash) {
                         throw new Error("File changed before restore");
                     }
                     await LyZFiles.write(path, backup, { tmpPath: file.tmp, flush: true });
-                    if (this.fingerprint(await LyZFiles.read(path)) !== file.originalHash) {
+                    if (await this.currentHash(file) !== file.originalHash) {
                         throw new Error("Recovery restore verification failed");
                     }
                 }
@@ -113,7 +126,7 @@ var LyZKeyUpdate = {
             for (var file of journal.files) {
                 path = file.path;
                 var expected = row.state === "committed" ? file.nextHash : file.originalHash;
-                if (this.fingerprint(await LyZFiles.read(path)) !== expected) {
+                if (await this.currentHash(file) !== expected) {
                     throw new Error("File changed before recovery completed");
                 }
             }
@@ -137,6 +150,13 @@ var LyZKeyUpdate = {
             }), LyZLocale.getString("lyz-msg-recovery-title"));
             return false;
         }
+    },
+
+    async undoCreation(file, nextHash) {
+        var current = await LyZFiles.readOptional(file.path);
+        if (current === null) return;
+        if (this.fingerprint(current) !== nextHash) throw new Error("External edit before creation rollback");
+        await LyZFiles.moveNew(file.path, file.backup);
     },
 
     async recoverPending(lyz) {
@@ -189,14 +209,14 @@ var LyZKeyUpdate = {
                 || new Set(entries).size !== entries.length) {
             throw new Error("Ambiguous LyZ bibliography header or citation keys");
         }
+        var oldkeys = Object.create(null);
+        zids.forEach((zid, index) => { oldkeys[entries[index]] = zid; });
+        var known = new Set(zids);
         for (var record of existingKeys) {
-            var position = entries.indexOf(record.key);
-            if (position !== -1 && zids.includes(record.zid) && zids[position] !== record.zid) {
+            if (oldkeys[record.key] !== undefined && known.has(record.zid) && oldkeys[record.key] !== record.zid) {
                 throw new Error("Bibliography entry order disagrees with the LyZ identifier header");
             }
         }
-        var oldkeys = Object.create(null);
-        zids.forEach((zid, index) => { oldkeys[entries[index]] = zid; });
         return { zids, oldkeys };
     },
 
@@ -248,6 +268,12 @@ var LyZKeyUpdate = {
                 lyz.recoveryRequired = true;
                 throw new Error("An earlier key update needs recovery first");
             }
+            // Check the complete output, including unexpected extra translator entries.
+            var parsed = this.parseBibliography(plan.bibBytes);
+            if (parsed.zids.length !== Object.keys(plan.newkeys).length ||
+                    parsed.zids.some(zid => parsed.oldkeys[plan.newkeys[zid]] !== zid)) {
+                throw new Error("Exported bibliography disagrees with the prepared mappings");
+            }
             // Preflight every file before touching any LyX buffer.
             var documents = plan.rewriteDocuments
                 ? await LyZDatabase.getDocumentsForBib(lyz, plan.bib) : [];
@@ -289,7 +315,7 @@ var LyZKeyUpdate = {
             }
             stage = "read";
             path = plan.bib;
-            var originalBib = await LyZFiles.read(path);
+            var originalBib = await LyZFiles.readOptional(path);
             if (!this.equalBytes(originalBib, plan.originalBib)) {
                 throw new Error("Bibliography changed while preparing the update");
             }
@@ -307,6 +333,7 @@ var LyZKeyUpdate = {
                 path = file.path;
                 file.backup = file.path + "." + token + ".lyz~";
                 file.tmp = file.path + "." + token + ".tmp";
+                if (file.original === null) continue;
                 await LyZFiles.copy(file.path, file.backup, { noOverwrite: true });
                 if (!this.equalBytes(await LyZFiles.read(file.backup), file.original)) {
                     throw new Error("Backup verification failed");
@@ -316,22 +343,29 @@ var LyZKeyUpdate = {
             stage = "journal";
             path = plan.bib;
             await LyZDatabase.beginKeyUpdate(lyz, token, plan.bib, {
-                version: 1, id: token, bib: plan.bib, newKeys: plan.newkeys,
+                version: originalBib === null ? 2 : 1, id: token, bib: plan.bib, newKeys: plan.newkeys,
                 files: files.map(file => ({
                     path: file.path, backup: file.backup, tmp: file.tmp,
-                    originalHash: this.fingerprint(file.original), nextHash: this.fingerprint(file.next)
+                    originalHash: file.original === null ? null : this.fingerprint(file.original), nextHash: this.fingerprint(file.next)
                 }))
             });
             journalCreated = true;
             stage = "write";
             for (var file of files) {
                 path = file.path;
-                if (!this.equalBytes(await LyZFiles.read(file.path), file.original)) {
+                if (!this.equalBytes(await LyZFiles.readOptional(file.path), file.original)) {
                     throw new Error("File changed after its backup was created");
                 }
-                // Include a write attempt in rollback even when IOUtils rejects.
-                file.attempted = true;
-                await LyZFiles.write(file.path, file.next, { tmpPath: file.tmp, flush: true });
+                if (file.original === null) {
+                    await LyZFiles.write(file.tmp, file.next, { mode: "create", flush: true });
+                    await LyZFiles.moveNew(file.tmp, file.path);
+                    // A failed exclusive move never grants ownership of a competing file.
+                    file.attempted = true;
+                } else {
+                    // IOUtils can reject after replacing the destination.
+                    file.attempted = true;
+                    await LyZFiles.write(file.path, file.next, { tmpPath: file.tmp, flush: true });
+                }
                 if (!this.equalBytes(await LyZFiles.read(file.path), file.next)) {
                     throw new Error("File write verification failed");
                 }
@@ -344,7 +378,7 @@ var LyZKeyUpdate = {
                 }
             }
             path = plan.bib;
-            await LyZDatabase.replaceKeysForBib(lyz, plan.bib, plan.newkeys, token);
+            await LyZDatabase.replaceKeysForBib(lyz, plan.bib, plan.newkeys, token, plan.associate);
             committed = true;
             try {
                 await LyZDatabase.finishKeyUpdate(lyz, token);
@@ -382,6 +416,10 @@ var LyZKeyUpdate = {
             if (canRollback) for (var file of files.slice().reverse()) {
                 if (!file.attempted) continue;
                 try {
+                    if (file.original === null) {
+                        await this.undoCreation(file, this.fingerprint(file.next));
+                        continue;
+                    }
                     var current = await LyZFiles.read(file.path);
                     if (this.equalBytes(current, file.original)) continue;
                     if (!this.equalBytes(current, file.next)) {
@@ -392,7 +430,7 @@ var LyZKeyUpdate = {
                         throw new Error("Backup changed; refusing to restore it");
                     }
                     await LyZFiles.write(file.path, backup, { tmpPath: file.tmp, flush: true });
-                    if (!this.equalBytes(await LyZFiles.read(file.path), file.original)) {
+                    if (!this.equalBytes(await LyZFiles.readOptional(file.path), file.original)) {
                         throw new Error("Restore verification failed");
                     }
                 } catch (rollbackError) {
@@ -438,11 +476,12 @@ var LyZKeyUpdate = {
             error.reopenErrors = reopenErrors;
             throw error;
         }
-        return { committed, reopenErrors, recoveryWarning, backups: files.map(file => file.backup) };
+        return { committed, reopenErrors, recoveryWarning, backups: files.filter(file => file.backupVerified).map(file => file.backup) };
     },
 
     normalizePath(path, os) {
-        path = String(path || "");
+        if (!path) return "";
+        try { path = LyZFiles.normalize(path); } catch (_) { /* Missing or stale path. */ }
         return os === "Win" ? path.replace(/\\/g, "/").toLowerCase() : path;
     }
 };

@@ -9,11 +9,6 @@ var LyZMappings = {
         return new Error(LyZLocale.getString("lyz-manager-error-" + id, args));
     },
 
-    normalize(path, os) {
-        try { path = LyZFiles.normalize(path); } catch (_) { /* Keep stale paths visible. */ }
-        return os === "Win" ? path.replace(/\\/g, "/").toLowerCase() : path;
-    },
-
     async fileStatus(path) {
         if (typeof path !== "string" || !path || !LyZFiles.isAbsolute(path)) return { state: "invalid" };
         try {
@@ -118,11 +113,11 @@ var LyZMappings = {
             if (candidate.hash === null) throw this.error("file", { path: target });
             target = LyZFiles.normalize(target);
             if (docAction && lyz.os === "Win") target = target.replace(/\\/g, "/");
-            var normalized = this.normalize(target, lyz.os);
-            if (normalized === this.normalize(source, lyz.os)) throw this.error("unchanged");
+            var normalized = LyZKeyUpdate.normalizePath(target, lyz.os);
+            if (normalized === LyZKeyUpdate.normalizePath(source, lyz.os)) throw this.error("unchanged");
             var occupied = docAction ? snapshot.docs.map(row => row.doc)
                 : snapshot.docs.map(row => row.bib).concat(snapshot.keys.map(row => row.bib));
-            if (occupied.some(path => this.normalize(path, lyz.os) === normalized)) throw this.error("occupied", { path: target });
+            if (occupied.some(path => LyZKeyUpdate.normalizePath(path, lyz.os) === normalized)) throw this.error("occupied", { path: target });
             var original = LyZFiles.isAbsolute(source) ? await this.fingerprintFile(source) : { path: source, hash: null };
             sourceMissing = original.hash === null;
             if (!sourceMissing && original.hash !== candidate.hash) throw this.error("mismatch");

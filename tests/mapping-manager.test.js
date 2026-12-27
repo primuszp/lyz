@@ -69,8 +69,8 @@ test("bibliography relinking updates all associations atomically and preserves k
     assert.equal(plan.keys, 2);
     assert.equal(await f.manager.apply(f.lyz, plan.id), true);
     const active = f.active();
-    assert.equal(active.docs.filter(row => row.bib === target).length, 2);
-    assert.deepEqual(active.keys.filter(row => row.bib === target).map(row => row.key), ["a", "b"]);
+    assert.equal(active.docs.filter(row => row.bib === fs.realpathSync(target)).length, 2);
+    assert.deepEqual(active.keys.filter(row => row.bib === fs.realpathSync(target)).map(row => row.key), ["a", "b"]);
     assert.equal(active.keys.find(row => row.bib === "other.bib").key, "untouched");
     assert.equal(f.archive().length, 4);
     for (const doc of f.docs) assert.deepEqual(await fsp.readFile(doc), Buffer.from(f.originals.get(doc)));

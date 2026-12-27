@@ -9,6 +9,7 @@ import json
 import os
 import pathlib
 import subprocess
+import sys
 import tempfile
 import time
 import uuid
@@ -28,8 +29,8 @@ parser.add_argument("--inspect-lyx", action="store_true", help="Show the isolate
 args = parser.parse_args()
 if not args.zotero.is_file():
     parser.error("--zotero must name an installed executable")
-if args.lyx and (os.name != "nt" or not args.lyx.is_file()):
-    parser.error("--lyx requires an installed Windows executable")
+if args.lyx and (sys.platform not in ("win32", "darwin") or not args.lyx.is_file()):
+    parser.error("--lyx requires an installed Windows or macOS executable")
 if args.preferences and not args.lyx:
     parser.error("--preferences requires --lyx")
 if args.timeout <= 0:
@@ -46,6 +47,16 @@ def stop_process(process):
 
 def silent_pipe_pair(base):
     """Disposable local server accepts a command but deliberately never replies."""
+    if sys.platform == "darwin":
+        handles = []
+        for suffix in (".in", ".out"):
+            os.mkfifo(base + suffix, 0o600)
+            handles.append(os.open(base + suffix, os.O_RDWR | os.O_NONBLOCK))
+        def close_fifos():
+            for fd in handles:
+                os.close(fd)
+        return close_fifos
+
     import ctypes
     from ctypes import wintypes
     import threading
@@ -87,7 +98,7 @@ def silent_pipe_pair(base):
 
 
 root = pathlib.Path(__file__).resolve().parent.parent
-run = pathlib.Path(tempfile.mkdtemp(prefix="lyz-zotero-smoke-"))
+run = pathlib.Path(tempfile.mkdtemp(prefix="lyz-zotero-smoke-")).resolve()
 profile = run / "profile"
 data = run / "data"
 extensions = profile / "extensions"
@@ -125,6 +136,12 @@ if args.lyx:
             shutil.copyfile(path, userdir / path.name)
         shutil.copyfile(args.lyx_userdir_template / "lyxrc.defaults", userdir / "lyxrc.defaults")
     pipe = "\\\\.\\pipe\\lyz-smoke-" + uuid.uuid4().hex
+    lyx_env = os.environ.copy()
+    if sys.platform == "darwin":
+        pipe = str(run / "lyzpipe")
+        lyx_env["HOME"] = str(run)
+        if not args.inspect_lyx:
+            lyx_env["QT_QPA_PLATFORM"] = "offscreen"
     (userdir / "preferences").write_text('Format 38\n\\serverpipe "' + pipe + '"\n', encoding="utf-8")
     prefs["extensions.lyz.lyxserver"] = pipe
     prefs["extensions.lyz.use_utf8"] = True
@@ -195,7 +212,7 @@ with (run / "console.log").open("w", encoding="utf-8") as log, contextlib.ExitSt
             lyx_startupinfo.wShowWindow = 1
         lyx_process = subprocess.Popen([str(args.lyx), "-n", "-userdir", str(userdir),
             "-dbg", "lyxserver", str(run / "Mester árvíztűrő.lyx")],
-            stdout=lyx_log, stderr=subprocess.STDOUT, startupinfo=lyx_startupinfo)
+            env=lyx_env, stdout=lyx_log, stderr=subprocess.STDOUT, startupinfo=lyx_startupinfo)
         cleanup.callback(stop_process, lyx_process)
         # Startup readiness is verified again by the test's real LyXServer request.
         deadline = time.monotonic() + 30

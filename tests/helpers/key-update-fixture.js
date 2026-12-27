@@ -87,6 +87,11 @@ async function fixture(t, options = {}) {
                     if (options.exportFailure) throw new Error("translator failed");
                     const key = options.unchanged ? this.item.key.toLowerCase()
                         : (this.item.key === "A" ? "b" : "a");
+                    if (options.citation) {
+                        this.handler({ string: "@article{" + (options.key || this.item.key.toLowerCase()) +
+                            ",\n title={" + (this.item.title || "Papers") + "}\n}\n" }, true);
+                        return;
+                    }
                     this.handler({ string: "@article{" + key + ",\n title={Updated " + this.item.key + "}\n}\n" }, true);
                 }
             } }
@@ -101,14 +106,29 @@ async function fixture(t, options = {}) {
                     throw error;
                 }
             },
-            read: async path => new Uint8Array(await fsp.readFile(path)),
+            async read(path) {
+                try { return new Uint8Array(await fsp.readFile(path)); }
+                catch (error) {
+                    if (error.code === "ENOENT") error.name = "NotFoundError";
+                    throw error;
+                }
+            },
             async copy(from, to, copyOptions) {
                 events.push(["backup", from, to]);
                 if (options.backupFailure === from) throw new Error("backup unavailable");
                 await fsp.copyFile(from, to, copyOptions.noOverwrite ? fs.constants.COPYFILE_EXCL : 0);
                 if (options.corruptBackup === from) await fsp.writeFile(to, "corrupt backup");
             },
+            async move(source, target, options) {
+                assert.equal(options.noOverwrite, true);
+                await fsp.link(source, target);
+                await fsp.unlink(source);
+            },
             async write(path, data, writeOptions) {
+                if (writeOptions.mode === "create") {
+                    assert.equal(writeOptions.flush, true);
+                    return fsp.writeFile(path, data, { flag: "wx" });
+                }
                 assert.ok(writeOptions.tmpPath);
                 assert.equal(writeOptions.flush, true);
                 events.push(["write", path]);
@@ -128,6 +148,7 @@ async function fixture(t, options = {}) {
         LyZServer: {
             async requireCommand(lyz, command) {
                 events.push(["lyx", command]);
+                if (command === "server-get-xy") return "12 34";
                 if (options.commandFailure === command) throw new Error("LyX rejected " + command);
                 if (command === "buffer-switch:" + options.closedDocument) {
                     throw new Error("LyX command failed (ERROR:fixture:buffer-switch:Buffer is not open)");
@@ -161,7 +182,7 @@ async function fixture(t, options = {}) {
         await mappings.insertKey(lyz, "untouched", "other.bib", "1_A");
     }
     const originalReplace = mappings.replaceKeysForBib.bind(mappings);
-    mappings.replaceKeysForBib = async (...args) => {
+    if (!options.citation) mappings.replaceKeysForBib = async (...args) => {
         events.push(["database"]);
         assert.match(await fsp.readFile(bib, "utf8"), /title=\{Updated A\}/);
         if (!options.unchanged) {
@@ -170,7 +191,15 @@ async function fixture(t, options = {}) {
         }
         return originalReplace(...args);
     };
-    lyz.checkDocInDB = async () => [bib, docs[0]];
+    if (options.citation) {
+        context.LyZLocale.getString = (id, args = {}) => id === "lyz-msg-overwrite-bib" ? { id, ...args } : id;
+        const win = { ZoteroPane: { getSelectedItems: () => options.citation.map(key => ({ key })) } };
+        lyz.wm = { getMostRecentWindow: () => win };
+        lyz.lyxGetDoc = async () => active;
+        lyz.lyxGetPos = async () => context.LyZServer.requireCommand(lyz, "server-get-xy");
+        lyz.selectBibForDocument = async () => ({ path: bib, replace: true });
+        context.Services.console = { logStringMessage() {} };
+    } else lyz.checkDocInDB = async () => [bib, docs[0]];
     lyz.getZoteroItem = zid => options.missingItem && zid === "1_B"
         ? null : ({ key: zid.slice(2) });
     lyz.os = "Linux";
@@ -178,7 +207,7 @@ async function fixture(t, options = {}) {
         getCharPref: name => name === "citekey" ? "author year title" : "test-translator",
         getBoolPref: () => false
     };
-    lyz.exportToBibtex = (items, path, zids) => context.LyZBibTeX.exportItems(lyz, items, path, zids);
+    lyz.exportToBibtex = (...args) => context.LyZBibTeX.exportItems(lyz, ...args);
     let confirmations = 0;
     lyz.confirm = message => {
         if (message.id === "lyz-msg-recovery-confirm") {

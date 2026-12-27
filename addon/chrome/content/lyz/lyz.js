@@ -158,10 +158,6 @@ Zotero.Lyz = {
         return LyZServer.getPosition(this);
     },
 
-    lyxPipeWriteAndRead : function(command) {
-        return LyZServer.writeAndRead(this, command);
-    },
-    
     lyxAskServer : function(command) {
         return LyZServer.askServer(this, command);
     },
@@ -212,54 +208,6 @@ Zotero.Lyz = {
         }
     },
 
-    exportToBibliography : function(item) {
-        var win = this.wm.getMostRecentWindow("navigator:browser");
-        var format = "bibliography=http://www.zotero.org/styles/chicago-author-date";
-        var biblio = Zotero.QuickCopy.getContentFromItems([ item ], format);
-        return biblio.text;
-    },
-
-    writeBib : function(bib, entries_text, zids, options = {}) {
-        this.assertDatabaseReady();
-        var win = this.wm.getMostRecentWindow("navigator:browser");
-        if (!options.replace) {//will append to the file
-            var bib_backup = this.fileBackup(bib);
-            if (!bib_backup) {
-                win.alert(LyZLocale.getString("lyz-msg-backup-failed"));
-                return;
-            }
-            var cstream = this.fileReadByLine(bib_backup);
-            var outstream = this.fileWrite(bib)[1];
-            var line = {}, lines = [], hasmore;
-            cstream.readLine(line);
-            outstream.writeString(line.value + " " + zids.join(" ") + "\n");
-            do {
-                hasmore = cstream.readLine(line);
-                outstream.writeString(line.value + "\n");
-            } while (hasmore);
-            outstream.writeString(entries_text);
-            outstream.close();
-            cstream.close();
-            return;
-        }
-        var fbibtex_stream, cstream;
-        [ fbibtex_stream, cstream ] = this.fileWrite(bib);
-        var data = zids.join(" ") + "\n" + entries_text;
-        cstream.writeString(data);
-        cstream.close();
-        fbibtex_stream.close();
-    },
-
-    objectMethods : function(obj) {
-        var output = '';
-        for (var property in obj) {
-            if (Object.prototype.hasOwnProperty.call(obj, property)) {
-                output += property + ': ' + obj[property] + '\n';
-            }
-        }
-        return output;
-    },
-
     getZoteroItem : function(key) {
         var win = this.wm.getMostRecentWindow("navigator:browser");
         try {
@@ -272,10 +220,6 @@ Zotero.Lyz = {
             Zotero.debug("LyZ skipped invalid Zotero item key: " + key);
             return null;
         }
-    },
-
-    isValidZoteroItemKey: function(key) {
-        return !!this.getZoteroItem(key);
     },
 
     getFilePicker: async function() {
@@ -314,89 +258,16 @@ Zotero.Lyz = {
         var [preFP, fp] = await this.getFilePicker()
         fp.init(win, title, fp.modeSave);
         fp.appendFilter(filter_title, filter);
-        if (preFP) {
-            var res = fp.show()
-        } else {
-            var res = await fp.show()
-        }
-        var path
-        if (res == fp.returnOK) {
-            // add default extension, guess there must be other way to do it
-            // but this is what came to my mind first
-            if (preFP) {
-                path = fp.file.path
-            } else {
-                path = fp.file
-            }
-
-            if (!/[\\\/][^\\\/]*\.[^\\\/]+$/.test(path)) {
-                // this is weird, but I don't know how to set new path
-                var file = Components.classes["@mozilla.org/file/local;1"]
-                        .createInstance(Components.interfaces.nsIFile);
-                file.initWithPath(path + ".bib");
-                if (!file.exists()) {
-                    file.create(file.NORMAL_FILE_TYPE, 0666);
-                }
-                return { path: file.path, replace: true };
-            } else {// overwrite the file if it exists
-                return { path, replace: true };
-            }
-        } else if (res == fp.returnReplace) {
-            if (preFP) {
-                path = fp.file.path
-            } else {
-                path = fp.file
-            }
-            return { path, replace: true };
-        } else {
+        fp.defaultExtension = "bib";
+        var res = await fp.show();
+        if (res !== fp.returnOK && res !== fp.returnReplace) return false;
+        var path = preFP ? fp.file.path : fp.file;
+        if (!/\.bib$/i.test(path)) path += ".bib";
+        var original = await LyZFiles.readOptional(path);
+        if (original !== null && !this.confirm(LyZLocale.getString("lyz-msg-overwrite-bib", { bib: path }), title)) {
             return false;
         }
-    },
-
-    fileExists: function(path) {
-        try {
-            var file = Components.classes["@mozilla.org/file/local;1"]
-                    .createInstance(Components.interfaces.nsIFile);
-            file.initWithPath(path);
-            return file.exists();
-        } catch (e) {
-            return false;
-        }
-    },
-
-    fileReadByLine : function(path) {
-        var win = this.wm.getMostRecentWindow("navigator:browser");
-        var file = Components.classes["@mozilla.org/file/local;1"]
-                .createInstance(Components.interfaces.nsIFile);
-        file.initWithPath(path);
-        if (!file.exists()) {
-            win.alert(LyZLocale.getString("lyz-msg-file-path-not-exist", { path }));
-            return;
-        }
-        var file_stream = Components.classes["@mozilla.org/network/file-input-stream;1"]
-                .createInstance(Components.interfaces.nsIFileInputStream);
-        cstream = Components.classes["@mozilla.org/intl/converter-input-stream;1"]
-                .createInstance(Components.interfaces.nsIConverterInputStream);
-        file_stream.init(file, -1, 0, 0);
-        cstream.init(file_stream, "UTF-8", 1024, 0xFFFD);
-        cstream.QueryInterface(Components.interfaces.nsIUnicharLineInputStream);
-        return cstream;
-    },
-
-    fileBackup : function(path) {
-        var oldfile = Components.classes["@mozilla.org/file/local;1"]
-                .createInstance(Components.interfaces.nsIFile);
-        oldfile.initWithPath(path);
-
-        var file = Components.classes["@mozilla.org/file/local;1"]
-                .createInstance(Components.interfaces.nsIFile);
-        file.initWithPath(path + ".lyz~");
-        if (file.exists()) {
-            file.remove(1);
-        }
-        // make new backup
-        oldfile.copyTo(null, oldfile.leafName + ".lyz~");
-        return path + ".lyz~";
+        return { path, replace: true, original };
     },
 
     fileWrite : function(path) {
@@ -463,15 +334,18 @@ Zotero.Lyz = {
             return null;
         }
         res = await LyZDatabase.getDocumentRecord(this, doc);
-        if (res.length === 0) {
-            return ["", doc];
+        if (!res.length) {
+            // Relinking stores a canonical path, while LyX may report a filesystem alias.
+            var identity = LyZKeyUpdate.normalizePath(doc, this.os);
+            var matches = (await LyZDatabase.listDocuments(this)).filter(row =>
+                LyZKeyUpdate.normalizePath(row.doc, this.os) === identity);
+            if (!matches.length) return ["", doc];
+            if (matches.length > 1) throw new Error("Ambiguous LyX document mapping: " + doc);
+            doc = matches[0].doc;
+            res = await LyZDatabase.getDocumentRecord(this, doc);
         }
         Services.console.logStringMessage("LyZ document mapping: doc=" + doc + ", bib=" + res[0].bib);
         return [res[0].bib, doc];
-    },
-
-    addNewDocument: async function(doc, bib) {
-        await LyZDatabase.addDocument(this, doc, bib);
     },
 
     alert: function(message, title = "LyZ Message") {
@@ -530,9 +404,9 @@ Zotero.Lyz = {
         return path ? { path, replace: false } : false;
     },
 
-    exportToBibtex: Zotero.Promise.coroutine(function*(items, bib, zids) {
-        return yield LyZBibTeX.exportItems(this, items, bib, zids);
-    }),
+    exportToBibtex: function(items, bib, zids, reserved) {
+        return LyZBibTeX.exportItems(this, items, bib, zids, reserved);
+    },
 
     createCiteKey: Zotero.Promise.coroutine(function*(id, text, bib, obj_key, keyBlacklist) {
         return yield LyZBibTeX.createCiteKey(this, id, text, bib, obj_key, keyBlacklist);
@@ -581,48 +455,104 @@ Zotero.Lyz = {
         return { text, zids: newZids, keys };
     },
 
+    async assertActiveDocument(doc) {
+        var active = await this.lyxGetDoc();
+        if (!active || LyZKeyUpdate.normalizePath(active, this.os) !== LyZKeyUpdate.normalizePath(doc, this.os)) {
+            throw new Error(LyZLocale.getString("lyz-msg-document-changed", { doc }));
+        }
+    },
+
+    async citationSource(bib, original, replace) {
+        var records = await LyZDatabase.getKeysForBib(this, bib);
+        var keys = Object.fromEntries(records.map(row => [row.zid, row.key]));
+        var order = [];
+        var body = "";
+        if (!replace && original === null) throw new Error(LyZLocale.getString("lyz-msg-bib-mismatch", { bib }));
+        if (!replace && original.length) {
+            var parsed = LyZKeyUpdate.parseBibliography(original, records);
+            order = parsed.zids;
+            keys = Object.fromEntries(Object.entries(parsed.oldkeys).map(([key, zid]) => [zid, key]));
+            if (order.some(id => !/^\d+_[a-zA-Z0-9]+$/.test(id)) ||
+                    records.some(row => keys[row.zid] !== row.key)) {
+                throw new Error(LyZLocale.getString("lyz-msg-bib-mismatch", { bib }));
+            }
+            var source = LyZKeyUpdate.decode(original);
+            body = source.slice(source.indexOf("\n") + 1);
+        } else if (!replace && records.length) {
+            throw new Error(LyZLocale.getString("lyz-msg-bib-mismatch", { bib }));
+        }
+        return { records, keys, order, body };
+    },
+
+    async prepareCitation(bib, selected, source, replace) {
+        var { keys, order, body } = source;
+        var additions = selected.filter(item => !Object.hasOwn(keys, Zotero.Items.getLibraryKeyHash(item)));
+        var items = additions.length ? await this.exportToBibtex(additions, bib, null, Object.values(keys)) : {};
+        if (replace) return this.prepareBibliographyFromDatabase(bib, items);
+
+        var used = new Set(Object.values(keys));
+        for (var item of additions) {
+            var zid = Zotero.Items.getLibraryKeyHash(item);
+            var [key, text] = items[zid] || [];
+            if (!key || !text || /[,"\\\s]/.test(key) || LyZBibTeX.extractBibTeXKey(text) !== key || used.has(key)) {
+                throw new Error(LyZLocale.getString("lyz-msg-duplicate-key", { zid }));
+            }
+            used.add(key);
+            keys[zid] = key;
+            order.push(zid);
+            if (body && !body.endsWith("\n")) body += "\n";
+            body += text;
+        }
+        return { text: body, zids: order, keys, unchanged: !additions.length };
+    },
+
+    async writeBib(bib, originalBib, prepared, doc) {
+        this.assertDatabaseReady();
+        var bibBytes = new TextEncoder().encode("\uFEFF" + prepared.zids.join(" ") + "\n" + prepared.text);
+        var result = await LyZKeyUpdate.run(this, {
+            bib, originalBib, bibBytes, newkeys: prepared.keys, associate: doc
+        });
+        if (result.recoveryWarning) this.alert(LyZLocale.getString("lyz-msg-key-update-journal-retained"));
+    },
+
     rebuildBibtexFromDatabase: async function(bib) {
+        var original = await LyZFiles.readOptional(bib);
         var prepared = await this.prepareBibliographyFromDatabase(bib);
         if (!prepared.zids.length) return false;
-        this.writeBib(bib, prepared.text, prepared.zids, { replace: true });
+        await this.writeBib(bib, original, prepared);
         return true;
     },
 
     checkAndCite: async function() {
         this.assertDatabaseReady();
-        // export citation to Bibtex
         var win = this.wm.getMostRecentWindow("navigator:browser");
         var zitems = win.ZoteroPane.getSelectedItems();
-        // FIXME: this should be called bellow, but it returns empty there (???)
         if (!zitems.length) {
             win.alert(LyZLocale.getString("lyz-msg-select-citation"));
             return;
         }
-        // check document name
         var res = await this.checkDocInDB();
         if (!res) {
             return;
         }
         var bib = res[0];
         var doc = res[1];
-        var items;
-        var keys;
-        var entries_text = "";
-        var citekey;
-        var text;
         var replaceBibOnWrite = false;
         var updateDocumentMapping = false;
+        var original;
         if (bib.length === 0) {
             var selectedBib = await this.selectBibForDocument(win, doc);
             if (!selectedBib) {
                 return;
             }
             bib = selectedBib.path;
+            original = selectedBib.original;
             replaceBibOnWrite = selectedBib.replace;
             updateDocumentMapping = true;
         } else {
             var useExistingBib;
-            if (!this.fileExists(bib)) {
+            original = await LyZFiles.readOptional(bib);
+            if (original === null) {
                 useExistingBib = this.confirm(
                     LyZLocale.getString("lyz-msg-bibtex-missing", { doc, bib }),
                     LyZLocale.getString("lyz-msg-bibtex-missing-title"));
@@ -640,77 +570,67 @@ Zotero.Lyz = {
                     return;
                 }
                 bib = newBib.path;
+                original = newBib.original;
                 replaceBibOnWrite = newBib.replace;
                 updateDocumentMapping = true;
             }
         }
-        items = await this.exportToBibtex(zitems, bib);
-        var replacement = replaceBibOnWrite
-            ? await this.prepareBibliographyFromDatabase(bib, items) : null;
-        keys = [];
-        var zids = [];
-        var pendingKeys = [];
-
-        for ( var zid in items) {
-            citekey = replacement ? replacement.keys[zid] : items[zid][0];
-            text = items[zid][1];
-            //check database, if not in, append to entries_text
-            //single key can be associated with several bibtex files
-            res = await LyZDatabase.findKey(this, bib, zid);
-
-            if (res.length === 0) {
-                zids.push(zid);
-                pendingKeys.push([citekey, zid]);
-                entries_text += text;
-            } else if (res[0].key != citekey) {
-                var ask = this.confirm(
-                    LyZLocale.getString("lyz-msg-record-changed"),
-                    LyZLocale.getString("lyz-msg-record-changed-title"));
-                if (ask) {
-                    var xy = await this.lyxGetPos();
-                    if (!await this.updateBibtexAll()) return;
-                    // The coordinated export may choose a different collision
-                    // suffix from the earlier selection-only export.
-                    res = await LyZDatabase.findKey(this, bib, zid);
-                    if (!res.length) throw new Error("Updated citation mapping is missing for " + zid);
-                    citekey = res[0].key;
-                    if (this.os == "Win"){
-                        await this.lyxAskServer("server-set-xy:" + xy);
-                    } else {
-                        await this._lyxAskServer("server-set-xy:" + xy);
-                    }
-                } else {
-                    return;
+        if (original === undefined) original = await LyZFiles.readOptional(bib);
+        var selected = zitems.map(item => Zotero.Items.getLibraryKeyHash(item));
+        var source = await this.citationSource(bib, original, replaceBibOnWrite);
+        var xy;
+        if (!replaceBibOnWrite && !updateDocumentMapping) {
+            var known = new Map(source.records.map(row => [row.zid, row.key]));
+            var existing = zitems.filter((_, i) => known.has(selected[i]));
+            if (existing.length) {
+                var exported = await this.exportToBibtex(existing, bib);
+                if (Object.keys(exported).some(id => exported[id][0] !== known.get(id))) {
+                    if (!this.confirm(LyZLocale.getString("lyz-msg-record-changed"),
+                            LyZLocale.getString("lyz-msg-record-changed-title"))) return;
+                    await this.assertActiveDocument(doc);
+                    xy = await this.lyxGetPos();
+                    if (!await this.updateBibtexAll({ doc, bib, original }) || this.recoveryRequired) return;
+                    await this.assertActiveDocument(doc);
+                    original = await LyZFiles.read(bib);
+                    source = await this.citationSource(bib, original, false);
                 }
             }
-            keys.push(citekey);
         }
-        if (replacement) {
-            this.writeBib(bib, replacement.text, replacement.zids, { replace: true });
-        } else if (entries_text !== "") {
-            this.writeBib(bib, entries_text, zids, { replace: replaceBibOnWrite });
+        // A coordinated update can change every suffix. Allocate additions only afterwards.
+        var prepared = await this.prepareCitation(bib, zitems, source, replaceBibOnWrite);
+        var keys = selected.map(id => prepared.keys[id]);
+        if (keys.some(key => !key || /[,"\\\s]/.test(key)) || new Set(keys).size !== keys.length) {
+            throw new Error(LyZLocale.getString("lyz-msg-duplicate-key", { zid: selected.join(", ") }));
         }
-        if (updateDocumentMapping) {
-            await LyZDatabase.setDocumentBib(this, doc, bib);
-        }
-        for (var pending of pendingKeys) {
-            await LyZDatabase.insertKey(this, pending[0], bib, pending[1]);
-        }
-        
-        if (this.os == "Win"){
-            res = await this.lyxAskServer("citation-insert:" + keys.join(","));
+        await this.assertActiveDocument(doc);
+        if (!prepared.unchanged) {
+            await this.writeBib(bib, original, prepared, updateDocumentMapping ? doc : null);
         } else {
-            res = await this._lyxAskServer("citation-insert:" + keys.join(","));
+            if (!LyZKeyUpdate.equalBytes(original, await LyZFiles.readOptional(bib))) {
+                throw new Error(LyZLocale.getString("lyz-msg-bib-mismatch", { bib }));
+            }
+            if (updateDocumentMapping || !LyZKeyUpdate.keysEqual(source.records, prepared.keys)) {
+                await LyZDatabase.replaceKeysForBib(this, bib, prepared.keys, null, updateDocumentMapping ? doc : null);
+            }
         }
+        await this.assertActiveDocument(doc);
+        if (xy !== undefined) {
+            await LyZServer.requireCommand(this, "server-set-xy:" + xy);
+            await this.assertActiveDocument(doc);
+        }
+        await LyZServer.requireCommand(this, "citation-insert:" + keys.join(","));
     },
 
-    updateBibtexAll: async function() {
+    updateBibtexAll: async function(expected) {
         this.assertDatabaseReady();
         if (this.recoveryRequired && !await LyZKeyUpdate.recoverPending(this)) return false;
         var res = await this.checkDocInDB();
         if (!res) return false;
         var doc = res[1];
         var bib = res[0];
+        if (expected && (doc !== expected.doc || bib !== expected.bib)) {
+            throw new Error(LyZLocale.getString("lyz-msg-document-changed", { doc: expected.doc }));
+        }
         if (!bib) {
             this.alert(LyZLocale.getString("lyz-msg-no-bibtex-for-doc", { doc }));
             return false;
@@ -726,6 +646,9 @@ Zotero.Lyz = {
             // The file header is authoritative for shared bibliographies. Import
             // identifiers in memory; do not persist placeholder keys before export.
             var originalBib = await LyZFiles.read(bib);
+            if (expected && !LyZKeyUpdate.equalBytes(originalBib, expected.original)) {
+                throw new Error(LyZLocale.getString("lyz-msg-bib-mismatch", { bib }));
+            }
             var source = LyZKeyUpdate.parseBibliography(originalBib,
                 await LyZDatabase.getKeysForBib(this, bib));
             var items = [];
@@ -760,6 +683,7 @@ Zotero.Lyz = {
                 LyZLocale.getString("lyz-msg-confirm-update-lyx-docs", { bib }),
                 LyZLocale.getString("lyz-msg-confirm-update-lyx-docs-title")
             )) return false;
+            if (expected) await this.assertActiveDocument(doc);
             result = await LyZKeyUpdate.run(this, {
                 bib, doc, originalBib, oldkeys: source.oldkeys, newkeys,
                 bibBytes: new TextEncoder().encode("\uFEFF" + source.zids.join(" ") + "\n" + entries),
@@ -788,46 +712,6 @@ Zotero.Lyz = {
         }
         return true;
     },
-
-    updateFromBibtexFile: Zotero.Promise.coroutine(function*() {
-        var win = this.wm.getMostRecentWindow("navigator:browser");
-        var res = yield this.checkDocInDB();
-        if (!res) {
-            return;
-        }
-        var doc = res[1];
-        var bib = res[0];
-        if (!bib) {
-            win.alert(LyZLocale.getString("lyz-msg-no-bibtex-for-doc", { doc }));
-            return;
-        }
-        var cstream = this.fileReadByLine(bib);
-        if (!cstream) {
-            return;
-        }
-        var line = {};
-        cstream.readLine(line); // read the whole file and put it in str.value
-        line = line.value;
-        cstream.close();
-        var ar = line.trim() ? line.trim().split(/\s+/) : [];
-        var info = 0;
-        for ( var i = 0; i < ar.length; i++) {
-            var zid = ar[i];
-            if (!this.isValidZoteroItemKey(zid)) {
-                Zotero.debug("LyZ ignored invalid item key in BibTeX header: " + zid);
-                continue;
-            }
-            res = yield LyZDatabase.findKeyRecord(this, zid, bib);
-
-            if (res.length === 0) {
-                info+=1;
-                // key=zid is not right, but it will be updated when updateBibtex is run
-                yield LyZDatabase.insertKey(this, zid, bib, zid);
-            }
-        }
-        if (info > 0)
-            win.alert(LyZLocale.getString("lyz-msg-items-changed", { count: String(info) }));
-    }),
 
     dbDeleteBib: Zotero.Promise.coroutine(function*() {
         this.assertDatabaseReady();

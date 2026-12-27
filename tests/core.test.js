@@ -35,7 +35,7 @@ test("BibTeX helpers replace only the entry key and preserve field values", () =
 test("cite key patterns expand every documented keyword and keep other tokens literally", async () => {
     const { LyZBibTeX } = loadScript("addon/chrome/content/lyz/bibtex-service.js", {
         Zotero: {},
-        LyZDatabase: { findConflictingKey: async () => [] },
+        LyZDatabase: { getKeysForBib: async () => [] },
         lyz_charmap: {}
     });
     const values = { author: "einstein", year: "1905", title: "ontheelectrodynamics", zotero: "1_ABCD", zoteroShort: "ABCD" };
@@ -99,22 +99,6 @@ test("Zotero 10 compatibility is declared in install and update metadata", () =>
     );
 });
 
-function loadLyz(database = {}) {
-    const Zotero = { Promise: { coroutine: generator => generator } };
-    return loadScript("addon/chrome/content/lyz/lyz.js", {
-        Zotero,
-        Services: {
-            console: { logStringMessage: () => {} },
-            prompt: { confirm: () => true }
-        },
-        PathUtils: {},
-        LyZDatabase: database,
-        LyZBibTeX: loadScript("addon/chrome/content/lyz/bibtex-service.js").LyZBibTeX,
-        LyZServer: {},
-        LyZLocale: { getString: id => id }
-    }).Zotero.Lyz;
-}
-
 test("initialization selects the native Windows, macOS and Linux pipe backend", async () => {
     for (const [os, flags] of [["Win", { isWin: true }], ["Mac", { isMac: true }], ["Linux", { isLinux: true }]]) {
         const { Zotero } = loadScript("addon/chrome/content/lyz/lyz.js", {
@@ -134,70 +118,32 @@ test("initialization selects the native Windows, macOS and Linux pipe backend", 
     }
 });
 
-test("a rebuilt bibliography preserves existing citation keys despite changed metadata", async () => {
-    const events = [];
-    const lyz = loadLyz({
-        getKeysForBib: async () => [{ zid: "1_A", key: "old" }],
-        updateKey: async () => events.push("database")
-    });
-    lyz.getZoteroItem = () => ({ key: "A" });
-    lyz.wm = { getMostRecentWindow: () => ({}) };
-    lyz.exportToBibtex = async () => ({ "1_A": ["new", "@article{new,}\n"] });
-    lyz.writeBib = (_bib, text, zids) => {
-        assert.equal(text, "@article{old,}\n");
-        assert.deepEqual([...zids], ["1_A"]);
-        events.push("file");
-    };
+const { fixture } = require("./helpers/key-update-fixture");
 
-    assert.equal(await lyz.rebuildBibtexFromDatabase("paper.bib"), true);
-    assert.deepEqual(events, ["file"]);
+test("a rebuilt bibliography preserves existing citation keys despite changed metadata", async t => {
+    const f = await fixture(t, { citation: ["A"], key: "new" });
+    assert.equal(await f.lyz.rebuildBibtexFromDatabase(f.bib), true);
+    const parsed = f.service.parseBibliography(readFileSync(f.bib), f.keys());
+    assert.deepEqual({ ...parsed.oldkeys }, { a: "1_A", b: "1_B" });
 });
 
-test("citation mappings are inserted only after the bibliography write succeeds", async () => {
-    const events = [];
-    const database = {
-        getDocumentRecord: async () => [{ bib: "/tmp/paper.bib" }],
-        findKey: async () => [],
-        insertKey: async () => events.push("database")
+test("citation mappings are inserted only after the bibliography write succeeds", async t => {
+    const f = await fixture(t, { citation: ["C"] });
+    const insert = f.mappings.insertKey;
+    f.mappings.insertKey = async function(...args) {
+        assert.match(readFileSync(f.bib, "utf8"), /@article\{c,/);
+        return insert.apply(this, args);
     };
-    const lyz = loadLyz(database);
-    const win = {
-        ZoteroPane: { getSelectedItems: () => [{ key: "A" }] },
-        confirm: () => true,
-        alert: () => {}
-    };
-    lyz.wm = { getMostRecentWindow: () => win };
-    lyz.lyxGetDoc = async () => "paper.lyx";
-    lyz.fileExists = () => true;
-    lyz.exportToBibtex = async () => ({ "1_A": ["citekey", "@article{citekey,}\n"] });
-    lyz.writeBib = () => events.push("file");
-    lyz._lyxAskServer = async () => true;
-    lyz.os = "Linux";
-
-    await lyz.checkAndCite();
-    assert.deepEqual(events, ["file", "database"]);
+    await f.lyz.checkAndCite();
+    assert.equal(f.keys().at(-1).key, "c");
 });
 
-test("a failed bibliography write does not create a citation mapping", async () => {
-    let mappings = 0;
-    const lyz = loadLyz({
-        getDocumentRecord: async () => [{ bib: "/tmp/paper.bib" }],
-        findKey: async () => [],
-        insertKey: async () => mappings++
-    });
-    const win = {
-        ZoteroPane: { getSelectedItems: () => [{ key: "A" }] },
-        alert: () => {}
-    };
-    lyz.wm = { getMostRecentWindow: () => win };
-    lyz.lyxGetDoc = async () => "paper.lyx";
-    lyz.fileExists = () => true;
-    lyz.exportToBibtex = async () => ({ "1_A": ["citekey", "@article{citekey,}\n"] });
-    lyz.writeBib = () => { throw new Error("disk full"); };
-    lyz.os = "Linux";
-
-    await assert.rejects(lyz.checkAndCite(), /disk full/);
-    assert.equal(mappings, 0);
+test("a failed bibliography write does not create a citation mapping", async t => {
+    const f = await fixture(t, { citation: ["C"] });
+    f.options.writeFailure = f.bib;
+    await assert.rejects(f.lyz.checkAndCite(), /disk full/);
+    await f.unchangedFiles();
+    assert.ok(!f.events.some(([type]) => type === "lyx"));
 });
 
 test("LyX response parser selects the requested client and latest response", () => {
@@ -322,4 +268,28 @@ test("renaming a document replaces an existing target mapping without duplicates
     assert.equal((await LyZDatabase.getDocumentRecord(lyz, "old.lyx")).length, 0);
 
     await LyZDatabase.close(lyz);
+});
+
+test("Fluent accepts parameterless messages without throwing or logging", () => {
+    const errors = [];
+    const { LyZLocale } = loadScript("addon/chrome/content/lyz/locale-service.js", {
+        Services: { console: { logStringMessage: value => errors.push(value) } },
+        Localization: class {
+            formatValueSync(id, args) {
+                if (args === null) throw new TypeError("Argument 2 is not an object");
+                return "translated";
+            }
+        }
+    });
+    assert.equal(LyZLocale.getString("title"), "translated");
+    assert.deepEqual(errors, []);
+});
+
+test("an alias for a relinked LyX document finds the existing mapping", async t => {
+    const f = await fixture(t, { citation: ["A"] });
+    const alias = f.docs[0].replace("a-main.lyx", "./a-main.lyx");
+    f.lyz.lyxGetDoc = async () => alias;
+    assert.deepEqual([...await f.lyz.checkDocInDB()], [f.bib, f.docs[0]]);
+    await f.lyz.checkAndCite();
+    assert.equal(f.events.at(-1)[1], "citation-insert:a");
 });

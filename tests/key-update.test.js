@@ -189,7 +189,8 @@ test("Windows filename verification accepts LyX forward slashes and case differe
 });
 
 test("new and changed update messages have matching variables in all three languages", () => {
-    const ids = ["lyz-msg-confirm-update-lyx-docs", "lyz-msg-key-update-title",
+    const ids = ["lyz-msg-overwrite-bib", "lyz-msg-document-changed", "lyz-msg-bib-mismatch",
+        "lyz-msg-duplicate-key", "lyz-msg-confirm-update-lyx-docs", "lyz-msg-key-update-title",
         "lyz-msg-key-update-missing-item", "lyz-msg-key-update-rolled-back",
         "lyz-msg-key-update-failed", "lyz-msg-key-update-reopen-failed",
         "lyz-msg-recovery-title", "lyz-msg-recovery-confirm", "lyz-msg-recovery-complete",
@@ -205,4 +206,17 @@ test("new and changed update messages have matching variables in all three langu
             else assert.deepEqual(names, variables[id], locale + ": " + id);
         }
     }
+});
+
+test("multi-entry translator output cannot corrupt a coordinated update", async t => {
+    const f = await fixture(t);
+    const original = f.lyz.exportToBibtex;
+    f.lyz.exportToBibtex = async (...args) => {
+        const entries = await original(...args);
+        entries["1_A"][1] += "@book{extra,}\n";
+        return entries;
+    };
+    assert.equal(await f.lyz.updateBibtexAll(), false);
+    await f.unchangedFiles();
+    assert.deepEqual(f.events, []);
 });

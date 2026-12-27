@@ -258,3 +258,15 @@ test("concurrent startup requests share one database initialization and one reco
     assert.equal(migrated, 1);
     assert.equal(f.lyz.initializationPromise, null);
 });
+
+for (const edited of [false, true]) {
+    test("interrupted creation respects external edits: " + edited, async t => {
+        const f = await crashed(t, "created");
+        if (edited) await fsp.writeFile(f.bib, "external edit");
+        assert.equal(await f.service.recoverPending(f.lyz), !edited);
+        if (edited) assert.equal(await fsp.readFile(f.bib, "utf8"), "external edit");
+        else await assert.rejects(fsp.stat(f.bib), { code: "ENOENT" });
+        assert.equal(journals(f).length, edited ? 1 : 0);
+        assert.equal(f.keys().length, 2);
+    });
+}

@@ -65,8 +65,8 @@ async function lyzRuntimeSmoke() {
         assert(manager.plan && manager.plan.action === "relink-doc", "native relink preview verifies file hashes");
         doc.getElementById("acknowledge").checked = true;
         await manager.apply();
-        assert(manager.data.docs[0].doc === relocated.replace(/\\/g, "/") && manager.data.archive.length === 1,
-            "Unicode Windows relink commits canonical document path and preserves original mapping");
+        assert(manager.data.docs[0].doc === PathUtils.normalize(relocated).replace(/\\/g, "/") && manager.data.archive.length === 1,
+            "Unicode relink commits canonical document path and preserves original mapping");
         manager.api.chooseFile = chooseFile;
         manager.selected = manager.data.docs[0];
         await manager.preview(false);
